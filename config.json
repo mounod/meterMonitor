@@ -1,0 +1,137 @@
+{
+  "_说明": "以 _ 开头的键都是中文注释，程序不会读取，可以随意修改或删除。",
+  "_base_url": "学校电费查询接口的根地址，程序会自动拼上 /SJ/sydl.shtml",
+  "base_url": "https://sdufedk.node.yktsv.cc",
+  "_timeout_seconds": "单次 HTTP 请求的超时时间（秒）",
+  "timeout_seconds": 15,
+  "_retry_attempts": "单块电表采集失败时的最多尝试次数（含第一次），接口返回 502 时会重试",
+  "retry_attempts": 3,
+  "_retry_delay_seconds": "两次尝试之间等待的秒数",
+  "retry_delay_seconds": 2,
+  "_db_path": "SQLite 数据库文件，相对路径按程序所在目录解析",
+  "db_path": "meter.db",
+  "_log_path": "日志文件路径",
+  "log_path": "meter_monitor.log",
+  "_report_dir": "周报/月报的 txt 副本保存目录",
+  "report_dir": "reports",
+  "_charge_price_per_kwh": "电价（元/度），仅用于把电量跳变换算成「推测充值」的度数",
+  "charge_price_per_kwh": 0.55,
+  "_run_window": "采集时间窗口，窗口之外只做中断检查和报告，不采集",
+  "run_window": {
+    "_start_hour": "允许采集的起始小时（0-23），到这个点开始",
+    "start_hour": 7,
+    "_end_hour": "允许采集的结束小时（1-24），到这个点停止，不含该小时",
+    "end_hour": 23
+  },
+  "_log_level": "日志级别，可选 DEBUG / INFO / WARNING / ERROR",
+  "log_level": "INFO",
+  "_log_max_bytes": "单个日志文件的大小上限（字节），超过后自动轮转",
+  "log_max_bytes": 2000000,
+  "_log_backup_count": "日志轮转时保留的历史文件个数",
+  "log_backup_count": 5,
+  "_database": "数据库备份设置",
+  "database": {
+    "_backup_enabled": "是否自动备份数据库",
+    "backup_enabled": true,
+    "_backup_interval_hours": "两次备份之间至少间隔多少小时",
+    "backup_interval_hours": 24,
+    "_backup_dir": "备份文件的保存目录",
+    "backup_dir": "backups",
+    "_backup_keep": "最多保留几份备份，超出后按时间删除最旧的",
+    "backup_keep": 14
+  },
+  "_notify": "飞书推送相关设置",
+  "notify": {
+    "_digest_enabled": "是否发送「电费简报」（周期性汇总当前余量和预计可用天数）",
+    "digest_enabled": true,
+    "_digest_interval_days": "两条简报之间至少间隔几天",
+    "digest_interval_days": 2,
+    "_threshold_alert_enabled": "是否发送低电量告警",
+    "threshold_alert_enabled": true,
+    "_threshold_recovery_enabled": "电量回升到安全区时，是否发一条恢复通知",
+    "threshold_recovery_enabled": true,
+    "_threshold_hysteresis_kwh": "滞回值：低于阈值告警后，要高出阈值这么多度才判定恢复，避免在临界值反复推送",
+    "threshold_hysteresis_kwh": 2.0,
+    "_fail_alert_after": "连续采集失败多少轮后告警（30 分钟一轮，轮数 ÷ 2 就是持续小时数）",
+    "fail_alert_after": 16,
+    "_fail_repeat_hours": "一直失败时，每隔多少小时再提醒一次，不会每轮都发",
+    "fail_repeat_hours": 12,
+    "_recovery_alert_enabled": "采集或异常恢复时，是否发通知",
+    "recovery_alert_enabled": true,
+    "_stale_hours": "多少小时没有成功读数就发「监控中断」告警（兜底检查，与连续失败无关）",
+    "stale_hours": 48
+  },
+  "_anomaly": "用电数据异常检测",
+  "anomaly": {
+    "_enabled": "是否启用异常检测",
+    "enabled": true,
+    "_max_usage_per_hour": "每小时用电超过这个度数就算异常",
+    "max_usage_per_hour": 8.0,
+    "_notify_on_sudden_increase": "电量突然增加（疑似充值或数据修正）时是否提醒",
+    "notify_on_sudden_increase": true,
+    "_notify_on_zero": "剩余电量为 0 时是否提醒",
+    "notify_on_zero": true
+  },
+  "_prediction": "预计可用天数的计算方式",
+  "prediction": {
+    "_enabled": "简报里是否附带「预计可用 X 天」",
+    "enabled": true,
+    "_lookback_days": "计算日均用电时回看最近多少天",
+    "lookback_days": 7,
+    "_min_valid_days": "至少要有多少天的有效数据才给出预测",
+    "min_valid_days": 3
+  },
+  "_reports": "周期性报告，可以增删；name 同时用于手动推送命令 --send-report",
+  "reports": [
+    {
+      "_name": "报告名称，会出现在推送标题里，也是 --send-report 使用的名字",
+      "name": "周报",
+      "_period_days": "统计周期（天）",
+      "period_days": 7,
+      "_enabled": "是否按周期自动发送",
+      "enabled": true
+    },
+    {
+      "_name": "报告名称",
+      "name": "月报",
+      "_period_days": "统计周期（天）",
+      "period_days": 30,
+      "_enabled": "是否按周期自动发送",
+      "enabled": true
+    }
+  ],
+  "_groups": "监控的宿舍组，可以配置多个；组内电表名称必须唯一",
+  "groups": [
+    {
+      "_name": "宿舍组名称，会出现在推送标题和数据库里",
+      "name": "XXXXX宿舍",
+      "_webhook_env": "该组飞书 Webhook 在 .env 文件里对应的变量名",
+      "webhook_env": "FEISHU_WEBHOOK_XXXXX",
+      "_targets": "该组要查询的电表列表",
+      "targets": [
+        {
+          "_name": "电表名称，组内唯一，也是推送里显示的名字",
+          "name": "XXXXX照明",
+          "_lh": "查询接口的楼号参数（lh）",
+          "lh": "X号楼X区",
+          "_fj": "查询接口的房间/电表参数（fj）",
+          "fj": "XXXXX照明",
+          "_threshold_kwh": "低电量告警阈值（度），低于它就告警",
+          "threshold_kwh": 10.0
+        },
+        {
+          "_name": "电表名称",
+          "name": "XXXXX空调",
+          "_lh": "查询接口的楼号参数（lh）",
+          "lh": "X号楼X区",
+          "_fj": "查询接口的房间/电表参数（fj）",
+          "fj": "XXXXX空调",
+          "_threshold_kwh": "低电量告警阈值（度）",
+          "threshold_kwh": 5.0
+        }
+      ]
+    }
+  ],
+  "_interval_minutes": "采集间隔（分钟，5-1440）；修改后需要重新双击安装脚本更新计划任务",
+  "interval_minutes": 30
+}
