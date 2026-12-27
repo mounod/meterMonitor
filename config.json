@@ -104,28 +104,28 @@
   "groups": [
     {
       "_name": "宿舍组名称，会出现在推送标题和数据库里",
-      "name": "51415宿舍",
+      "name": "XXXXX宿舍",
       "_webhook_env": "该组飞书 Webhook 在 .env 文件里对应的变量名",
-      "webhook_env": "FEISHU_WEBHOOK_51415",
+      "webhook_env": "FEISHU_WEBHOOK_XXXXX",
       "_targets": "该组要查询的电表列表",
       "targets": [
         {
           "_name": "电表名称，组内唯一，也是推送里显示的名字",
-          "name": "51415照明",
+          "name": "XXXXX照明",
           "_lh": "查询接口的楼号参数（lh）",
-          "lh": "5号楼A区",
+          "lh": "X号楼X区",
           "_fj": "查询接口的房间/电表参数（fj）",
-          "fj": "51415照明",
+          "fj": "XXXXX照明",
           "_threshold_kwh": "低电量告警阈值（度），低于它就告警",
           "threshold_kwh": 10.0
         },
         {
           "_name": "电表名称",
-          "name": "51415空调",
+          "name": "XXXXX空调",
           "_lh": "查询接口的楼号参数（lh）",
-          "lh": "5号楼A区",
+          "lh": "X号楼X区",
           "_fj": "查询接口的房间/电表参数（fj）",
-          "fj": "51415空调",
+          "fj": "XXXXX空调",
           "_threshold_kwh": "低电量告警阈值（度）",
           "threshold_kwh": 5.0
         }
