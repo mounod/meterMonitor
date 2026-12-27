@@ -1,163 +1,124 @@
-# meter-monitor
+# meter Monitor
 
-校园预付费电表余量监控，PC 端部署，定时查询剩余电量并通过飞书机器人推送简报、阈值告警、失败告警和周期报告。
-
-零第三方依赖，只用 Python 标准库；不需要浏览器、不需要 Cookie、不需要登录。
-
-> 适用前提：电费查询系统提供 `POST /SJ/sydl.shtml` 这类免登录表单接口，返回纯文本 `剩余电量:xx.xx`。本项目以山东财经大学章丘校区自助购电系统实现，**其他系统需要修改 `post_form` 和 `parse_kwh` 两个函数**。
+面向 Windows 的宿舍电表余量监控工具。定时查询已配置电表的剩余电量，保存历史记录，并通过飞书机器人发送低电量提醒、采集异常通知和用电报告。
 
 ## 功能
 
-- 按分组查询多个房间，每组独立 Webhook，组数和组内目标数不设上限
-- 运行窗口与推送窗口分离：窗口外只采集入库，不打扰
-- 三种独立通知通道，各自开关：
-  - 常规简报：每天 / 两天 / 三天一推，可指定推送小时
-  - 阈值告警：余量从正常跌入低于阈值时推一次，持续低不重复轰炸
-  - 失败告警：连续 N 次采集失败后推送
-- 中断补告警：距上次成功采集超过 `stale_hours` 小时，**无视推送窗口**立即告警
-- 周报 / 月报：逐日列出用电量，自动识别充值并按电价反推当日真实用电
-- 数据落地 SQLite，方便后续画趋势图或二次分析
+- **电量记录**：将每轮读数和采集结果保存到 SQLite。
+- **飞书提醒**：支持低电量、连续采集失败、用电异常及恢复通知。
+- **用电报告**：支持简报、周报和月报，可预览或手动推送。
+- **定时运行**：通过 Windows 任务计划程序定期执行，每轮结束后自动退出。
+- **日常维护**：支持数据库备份、日志轮转和配置检查。
+
+## 环境要求
+
+- Windows，已安装 Python 3.10 或更高版本
+- Python 启动器 `py -3` 可用
+- 可访问SDUFE学校电费查询服务的网络环境
+- 如需飞书通知，准备飞书群自定义机器人的 Webhook 地址
+
+程序使用 Python 标准库，无需安装第三方 Python 依赖。
 
 ## 快速开始
 
-```bash
-git clone https://github.com/<you>/meter-monitor.git
-cd meter-monitor
-cp config.example.json config.json
-```
+### 1. 配置电表
 
-编辑 `config.json`：
-
-1. 把 `base_url` 改成实际电费系统地址
-2. 填 `groups[].webhook`，飞书群 → 设置 → 群机器人 → 添加自定义机器人，复制 Webhook
-3. 按实际房间填 `targets[].lh` / `fj`，`fj` 通常带“照明 / 空调”后缀
-4. 按需调 `threshold_kwh`、`digest_interval_days`、`reports[].enabled`
-
-验证：
-
-```bash
-python -m json.tool config.json          # 语法检查
-python meter_monitor.py --test-feishu    # 每组发一条测试消息
-python meter_monitor.py --dry-run        # 采集不推送，看日志
-python meter_monitor.py                  # 正式跑一轮
-```
-
-## 定时运行（Windows）
-
-每 2 小时触发，08:00 起，后台运行不弹窗：
-
-```bat
-schtasks /Create /TN "MeterMonitor" /TR "C:\Meter\run.bat" /SC HOURLY /MO 2 /ST 08:00 /F
-```
-
-```powershell
-$t = Get-ScheduledTask -TaskName "MeterMonitor"
-$t.Settings.StartWhenAvailable = $true
-$t.Settings.RestartCount = 3
-$t.Settings.RestartInterval = "PT10M"
-$t.Principal.LogonType = "S4U"
-Set-ScheduledTask -TaskName "MeterMonitor" -Settings $t.Settings -Principal $t.Principal
-```
-
-| 设置 | 作用 |
-|---|---|
-| `StartWhenAvailable` | 关机错过的触发，开机后补跑 |
-| `RestartCount` + `RestartInterval` | 启动失败每 10 分钟重试，最多 3 次 |
-| `LogonType = S4U` | 后台会话运行，不弹 cmd 窗口 |
-
-手动验证：
-
-```bat
-schtasks /Run /TN "MeterMonitor"
-```
-
-如果任务计划里找不到 `python`，把 `run.bat` 改成绝对路径：
-
-```bat
-@echo off
-cd /d %~dp0
-"C:\Users\<you>\AppData\Local\Programs\Python\Python315\python.exe" meter_monitor.py
-```
-
-Linux / macOS 用 cron：
-
-```cron
-0 8-22/2 * * * cd /path/to/meter-monitor && python3 meter_monitor.py
-```
-
-## 配置说明
+编辑 `config.json`，根据学校提供的查询服务填写 `base_url`，并在 `groups` 中配置宿舍组和电表。
+（默认配置为SDUFE学校数据）
 
 | 字段 | 说明 |
-|---|---|
-| `base_url` | 电费系统根地址，脚本会 POST 到 `/SJ/sydl.shtml` |
-| `run_window` | 采集窗口，`[7,23)` 表示 7:00–22:59 才查网 |
-| `notify.window` | 推送窗口，简报/阈值/失败/报告只在此区间发出 |
-| `digest_enabled` | 常规简报总开关 |
-| `digest_interval_days` | `1` 每天、`2` 两天一推、`3` 三天一推 |
-| `digest_push_hour` | 当天几点后允许推简报，需与任务计划触发点对齐 |
-| `threshold_alert_enabled` | 低于阈值告警开关，状态变化触发 |
-| `fail_alert_after` | 连续失败几次告警 |
-| `stale_hours` | 超过多少小时无成功采集立即告警，`0` 关闭 |
-| `reports[].enabled` | 周报/月报各自独立开关 |
-| `charge_price_per_kwh` | 电价，用于充值反推 |
-| `groups[].webhook` | 每组独立飞书 Webhook |
+| --- | --- |
+| `groups[].name` | 宿舍组名称 |
+| `groups[].webhook_env` | 飞书 Webhook 对应的环境变量名 |
+| `groups[].targets[].name` | 电表显示名称 |
+| `groups[].targets[].lh` / `fj` | 查询服务使用的楼栋和表位参数 |
+| `groups[].targets[].threshold_kwh` | 低电量预警阈值，单位 kWh |
 
-**注意**：`digest_push_hour` 必须小于任务计划最后一次有效触发的小时，否则简报永远不会发出。例如 `/ST 08:00 /MO 2` 的最后一次有效触发是 22:00，`digest_push_hour` 设 20 或 21 都可以，设 23 就会静默失效。
+配置中的下划线开头字段用于注释，程序会忽略它们。请使用你有权查询的电表信息。
 
-## 报告样例
+### 2. 设置飞书通知
 
-```
-【周报 2026-11-05 ~ 2026-11-12】示例分组
+在项目根目录创建 UTF-8 编码的 `.env` 文件，填写与 `webhook_env` 对应的变量。以下仅为格式示例，请替换为自己的地址。
 
-51415照明
-  期初 20.00 → 期末 15.44
-  期间用电 4.56 度，期间充值 20.00 度，日均 0.65 度，预计可用 23.8 天
-  每日用电：
-    11-06  0.52 度
-    11-07  0.61 度
-    11-08  0.43 度
-    11-09  0.48 度（充值 20.00 度）
-    11-10  0.55 度
-    11-11  0.50 度
-    11-12  0.47 度
+```dotenv
+FEISHU_WEBHOOK_EXAMPLE=https://open.feishu.cn/open-apis/bot/v2/hook/YOUR_KEY
 ```
 
-充值当天按“最小合法充值量”反推：充值度数只能是整数或 `整数 / 电价`，取满足余额增加量的最小值，剩余部分即当日真实用电量。
+程序优先使用系统中已有的同名环境变量。每组可配置独立的变量名。
 
-## 数据表
+### 3. 检查并运行
 
-```sql
-CREATE TABLE meter (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  ts TEXT, group_name TEXT, name TEXT, lh TEXT, fj TEXT,
-  kwh REAL, ok INTEGER, err TEXT
-);
-CREATE TABLE state (
-  key TEXT, group_name TEXT, value TEXT, ts TEXT,
-  PRIMARY KEY (key, group_name)
-);
+在项目目录打开 PowerShell。
+
+```powershell
+py -3 meter_monitor.py --check-config
+py -3 meter_monitor.py --dry-run
+py -3 meter_monitor.py --preview-report
 ```
 
-`meter` 存每次采集结果，`state` 存简报/阈值/中断/报告的去重状态。
+确认配置后，可发送一条飞书测试消息。
 
-## 常见问题
+```powershell
+py -3 meter_monitor.py --test-feishu
+```
 
-**Q：飞书机器人开了签名校验怎么办？**
-当前脚本只支持 Webhook 直连，先不要开启签名校验。需要签名时在 `send_feishu` 里补 `timestamp + sign` 字段。
+手动运行一轮可双击 `启动监控.bat`，或执行：
 
-**Q：为什么阈值不出现在推送文案里？**
-按需求设计，文案只写“余量偏低”，不暴露具体阈值。想改文案改 `fmt_reading`。
+```powershell
+py -3 meter_monitor.py
+```
 
-**Q：任务计划跑了但没推送？**
-依次检查：当前小时是否在 `notify.window` 内；`digest_interval_days` 是否到期；`state` 表里 `__digest__` 的 `ts` 是否已更新；Webhook 是否填在对应 `group` 下。
+### 4. 安装定时任务
 
-**Q：怎么加更多房间？**
-在对应组的 `targets` 数组里追加对象，`name` 唯一即可。新增组就复制一个 `groups` 元素，换 `name` 和 `webhook`。
+双击 `安装开机启动.bat`，按提示安装 Windows 定时任务。任务会在用户登录时运行一次，并在配置的时间窗口内定时执行。运行时使用隐藏窗口。
 
-## 免责声明
+修改采集间隔或时间窗口后，重新运行安装脚本以更新任务。双击 `卸载开机启动.bat` 可移除任务。
 
-本项目仅用于个人合法查询自己的电费账户，请遵守所在学校/单位的系统使用规定，控制请求频率，不要用于批量扫描或压力测试。因滥用导致的账号封禁或服务异常，作者不承担责任。
+如需预览任务定义，可执行：
 
-## License
+```powershell
+powershell -NoProfile -File .\安装开机启动.ps1 -Preview
+```
 
-MIT
+## 常用操作
+
+| 操作 | 命令 |
+| --- | --- |
+| 检查配置 | `py -3 meter_monitor.py --check-config` |
+| 预览采集 | `py -3 meter_monitor.py --dry-run` |
+| 预览报告 | `py -3 meter_monitor.py --preview-report` |
+| 发送周报 | `py -3 meter_monitor.py --send-report 周报` |
+| 预览周报推送内容 | `py -3 meter_monitor.py --send-report 周报 --dry-run` |
+
+也可以双击 `推送周报.bat` 手动发送周报。手动发送会重置对应报告的统计周期起点。
+
+## 配置与统计
+
+- `interval_minutes` 控制采集间隔，默认 30 分钟，允许范围为 5–1440 分钟。
+- `run_window` 设置每日采集时间窗口，结束时刻不包含在内。
+- `retry_attempts` 和 `retry_delay_seconds` 控制单次采集失败后的重试。
+- `notify` 和 `reports` 控制简报、报告等通知设置。
+- 低电量告警使用滞回阈值，减少临界值附近的重复提醒。
+- 充值量根据相邻成功读数的上升推测，仅供参考。采集间隔内发生的充值和用电无法精确拆分。
+- 缺失期间的用电会在恢复采集后合并统计。历史数据不足时不提供剩余天数预测。
+
+电脑关机、休眠或断网期间可能缺少读数。程序不会补造历史记录。
+
+## 项目结构
+
+```text
+.
+├── meter_monitor.py       # 单轮采集、告警、报告和备份
+├── config.json            # 项目配置
+├── 启动监控.bat           # 手动运行
+├── 执行一次.bat           # 单轮执行入口
+├── 静默执行.vbs           # 定时任务的隐藏窗口入口
+├── 安装开机启动.bat
+├── 安装开机启动.ps1
+├── 卸载开机启动.bat
+└── 推送周报.bat
+```
+
+## 本地数据
+
+运行后会生成 SQLite 数据库、日志、备份和报告。默认备份保存在 `backups/`，报告保存在 `reports/`。数据库历史记录不会自动清理。建议定期将重要数据备份到其他存储位置。
